@@ -1,6 +1,4 @@
 # Recruitment Intelligence MVP 
-
-Try Me - recruitment-intelligence-mvp.vercel.app
 ### AI-Powered Talent Acquisition & Candidate Screening System
 
 **Built by:** Satyam Singh Rajput  
