@@ -4,7 +4,6 @@ import type {
   AuditLogEntry,
   CandidateScorecard,
   Recommendation,
-  RubricItem,
   SourcingPlan,
 } from "../shared/types.ts";
 import { SAMPLE_ROLES } from "./data/samples.ts";
@@ -13,6 +12,11 @@ import { ScreeningView } from "./components/ScreeningView.tsx";
 import { CalibrationView } from "./components/CalibrationView.tsx";
 import { PromptSpecView } from "./components/PromptSpecView.tsx";
 import { APPLE_EASE, APPLE_SPRING } from "./components/MotionPrimitives.tsx";
+import {
+  generateSourcingPlan,
+  normalizeWeightsTo100,
+  screenCandidateProfile,
+} from "./utils/geminiClient.ts";
 
 type ActiveTab = "sourcing" | "screening" | "calibration" | "prompts";
 
@@ -21,30 +25,6 @@ const STORAGE_KEYS = {
   jd: "evidencescreen_jd_v1",
   audit: "evidencescreen_audit_v1",
 };
-
-function normalizeRubricWeights(items: RubricItem[]): RubricItem[] {
-  if (items.length === 0) return items;
-  const sum = items.reduce((acc, i) => acc + Math.max(1, i.weight), 0);
-  if (sum === 100) return items;
-  const scaled = items.map((i) => ({
-    ...i,
-    weight: Math.max(1, Math.floor((Math.max(1, i.weight) / sum) * 100)),
-  }));
-  let remainder = 100 - scaled.reduce((acc, i) => acc + i.weight, 0);
-  let idx = 0;
-  while (remainder !== 0 && idx < 100) {
-    const pos = idx % scaled.length;
-    if (remainder > 0) {
-      scaled[pos].weight += 1;
-      remainder -= 1;
-    } else if (scaled[pos].weight > 1) {
-      scaled[pos].weight -= 1;
-      remainder += 1;
-    }
-    idx += 1;
-  }
-  return scaled;
-}
 
 export default function App() {
   const defaultRole = SAMPLE_ROLES[0];
@@ -155,24 +135,20 @@ export default function App() {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 35000);
     try {
-      const response = await fetch("/api/sourcing-plan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jdText, roleHint, marketHint }),
+      const nextPlan = await generateSourcingPlan({
+        jdText,
+        roleHint,
+        marketHint,
         signal: controller.signal,
       });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Unable to generate sourcing plan.");
-      }
-      setPlan(data as SourcingPlan);
+      setPlan(nextPlan);
       setScorecard(null);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
         setPlanError("Request timed out after 35s. Please try again.");
       } else {
         setPlanError(
-          err instanceof Error ? err.message : "Failed to connect to the server."
+          err instanceof Error ? err.message : "Failed to generate sourcing plan."
         );
       }
     } finally {
@@ -198,7 +174,7 @@ export default function App() {
       if (!prev) return prev;
       return {
         ...prev,
-        rubric: normalizeRubricWeights(prev.rubric),
+        rubric: normalizeWeightsTo100(prev.rubric),
       };
     });
   };
@@ -211,33 +187,23 @@ export default function App() {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 35000);
     try {
-      const normalizedRubric = normalizeRubricWeights(plan.rubric);
-      if (normalizedRubric !== plan.rubric) {
-        setPlan({ ...plan, rubric: normalizedRubric });
-      }
-      const response = await fetch("/api/screen-candidate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          jdText,
-          candidateText: processedText,
-          rubric: normalizedRubric,
-          mustHaves: plan.mustHaves,
-          piiRedactedCount: redactedCount,
-        }),
+      const normalizedRubric = normalizeWeightsTo100(plan.rubric);
+      setPlan({ ...plan, rubric: normalizedRubric });
+      const nextScorecard = await screenCandidateProfile({
+        jdText,
+        candidateText: processedText,
+        rubric: normalizedRubric,
+        mustHaves: plan.mustHaves,
+        piiRedactedCount: redactedCount,
         signal: controller.signal,
       });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Unable to screen candidate profile.");
-      }
-      setScorecard(data as CandidateScorecard);
+      setScorecard(nextScorecard);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
         setScreenError("Request timed out after 35s. Please try again.");
       } else {
         setScreenError(
-          err instanceof Error ? err.message : "Failed to connect to the server."
+          err instanceof Error ? err.message : "Failed to screen candidate profile."
         );
       }
     } finally {

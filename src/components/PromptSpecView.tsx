@@ -69,7 +69,7 @@ export function PromptSpecView() {
               Sourcing Plan System Prompt
             </h2>
             <div className="text-xs text-[#6E6E73] mt-0.5">
-              Endpoint: POST /api/sourcing-plan · Stateless (`store: false`)
+              Client-side via VITE_GEMINI_API_KEY (or POST /api/sourcing-plan fallback) · Stateless (`store: false`)
             </div>
           </div>
           <button
@@ -103,7 +103,7 @@ export function PromptSpecView() {
               Evidence-Based Screening System Prompt
             </h2>
             <div className="text-xs text-[#6E6E73] mt-0.5">
-              Endpoint: POST /api/screen-candidate · Stateless (`store: false`)
+              Client-side via VITE_GEMINI_API_KEY (or POST /api/screen-candidate fallback) · Stateless (`store: false`)
             </div>
           </div>
           <button
