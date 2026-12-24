@@ -1,24 +1,15 @@
 import { useRef, useState } from "react";
 import { FileText, Loader2, Upload, X } from "lucide-react";
+import {
+  parseDocumentInBrowser,
+  type ParsedFileType,
+} from "../utils/documentParser.ts";
 
 interface FileDropzoneProps {
   label: string;
   helperText: string;
   onTextExtracted: (text: string, filename: string) => void;
   disabled?: boolean;
-}
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result || "");
-      const base64 = result.includes(",") ? result.split(",")[1] : result;
-      resolve(base64);
-    };
-    reader.onerror = () => reject(new Error("Could not read selected file."));
-    reader.readAsDataURL(file);
-  });
 }
 
 export function FileDropzone({
@@ -33,48 +24,25 @@ export function FileDropzone({
   const [error, setError] = useState<string | null>(null);
   const [uploadedMeta, setUploadedMeta] = useState<{
     filename: string;
-    fileType: string;
+    fileType: ParsedFileType;
     charCount: number;
-    usedOcr: boolean;
   } | null>(null);
 
   const processFile = async (file: File) => {
     setError(null);
-    const lower = file.name.toLowerCase();
-    if (lower.endsWith(".doc") && !lower.endsWith(".docx")) {
-      setError("Legacy .doc files are not supported. Please save as .docx or .pdf.");
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      setError("File exceeds the 10 MB upload limit.");
-      return;
-    }
-
     setIsParsing(true);
     try {
-      const dataBase64 = await readFileAsBase64(file);
-      const response = await fetch("/api/parse-document", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          filename: file.name,
-          mimeType: file.type,
-          dataBase64,
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Unable to extract text from file.");
-      }
+      const result = await parseDocumentInBrowser(file);
       setUploadedMeta({
-        filename: data.filename,
-        fileType: data.fileType,
-        charCount: data.charCount,
-        usedOcr: Boolean(data.usedOcr),
+        filename: result.filename,
+        fileType: result.fileType,
+        charCount: result.charCount,
       });
-      onTextExtracted(data.text, data.filename);
+      onTextExtracted(result.text, result.filename);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to parse uploaded file.");
+      setError(
+        err instanceof Error ? err.message : "Failed to parse uploaded file."
+      );
     } finally {
       setIsParsing(false);
       if (inputRef.current) {
@@ -136,14 +104,14 @@ export function FileDropzone({
           <div className="min-w-0">
             <div className="text-xs font-medium text-slate-800 truncate">
               {isParsing
-                ? "Extracting text..."
+                ? "Extracting text locally..."
                 : uploadedMeta
                 ? uploadedMeta.filename
                 : label}
             </div>
             <div className="text-[11px] text-slate-500 truncate tabular-nums">
               {uploadedMeta
-                ? `${uploadedMeta.fileType.toUpperCase()} · ${uploadedMeta.charCount.toLocaleString()} chars extracted${uploadedMeta.usedOcr ? " (OCR)" : ""}`
+                ? `${uploadedMeta.fileType.toUpperCase()} · ${uploadedMeta.charCount.toLocaleString()} chars extracted locally`
                 : helperText}
             </div>
           </div>
@@ -165,11 +133,7 @@ export function FileDropzone({
         )}
       </div>
 
-      {error && (
-        <div className="text-xs text-red-700 px-1">
-          {error}
-        </div>
-      )}
+      {error && <div className="text-xs text-red-700 px-1">{error}</div>}
     </div>
   );
 }
