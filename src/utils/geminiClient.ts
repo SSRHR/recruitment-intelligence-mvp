@@ -136,7 +136,7 @@ async function safeParseApiResponse<T>(
     }
     if (trimmed.startsWith("<!DOCTYPE") || trimmed.startsWith("<html")) {
       throw new Error(
-        `No backend API is available at ${endpoint} (received HTML from static hosting). Set VITE_GEMINI_API_KEY in your Netlify environment variables and redeploy to run Gemini directly in the browser.`
+        "Missing VITE_GEMINI_API_KEY. Add it in Netlify → Project configuration → Environment variables and redeploy."
       );
     }
     throw new Error(
@@ -147,7 +147,7 @@ async function safeParseApiResponse<T>(
   if (!looksJson || parsed === null) {
     if (trimmed.startsWith("<!DOCTYPE") || trimmed.startsWith("<html")) {
       throw new Error(
-        `Static hosting returned HTML for ${endpoint}. Set VITE_GEMINI_API_KEY in your Netlify environment variables and redeploy to call Gemini directly from the browser.`
+        "Missing VITE_GEMINI_API_KEY. Add it in Netlify → Project configuration → Environment variables and redeploy."
       );
     }
     throw new Error(
@@ -184,7 +184,6 @@ export async function generateSourcingPlan(params: {
     const ai = new GoogleGenAI({
       apiKey: clientApiKey,
       httpOptions: {
-        headers: { "User-Agent": "aistudio-build" },
         timeout: GEMINI_TIMEOUT_MS,
       },
     });
@@ -383,7 +382,6 @@ export async function screenCandidateProfile(params: {
     const ai = new GoogleGenAI({
       apiKey: clientApiKey,
       httpOptions: {
-        headers: { "User-Agent": "aistudio-build" },
         timeout: GEMINI_TIMEOUT_MS,
       },
     });
@@ -610,4 +608,21 @@ export async function screenCandidateProfile(params: {
   } catch (err) {
     throw new Error(formatReadableGeminiError(err));
   }
+}
+
+export async function generateSourcingPlanClient(
+  jobDescription: string,
+  roleTitle = "",
+  location = ""
+): Promise<SourcingPlan> {
+  if (!getClientApiKey()) {
+    throw new Error(
+      "Missing VITE_GEMINI_API_KEY. Add it in Netlify → Project configuration → Environment variables and redeploy."
+    );
+  }
+  return generateSourcingPlan({
+    jdText: jobDescription,
+    roleHint: roleTitle,
+    marketHint: location,
+  });
 }
