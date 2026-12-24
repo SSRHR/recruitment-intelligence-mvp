@@ -1,0 +1,6 @@
+{
+  "name": "EvidenceScreen",
+  "description": "Structured sourcing planner and evidence-based candidate screening workbench powered by Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
